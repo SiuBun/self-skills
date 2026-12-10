@@ -25,6 +25,8 @@ description: 按 SiuBun 的 Android/Kotlin 个人代码与设计风格实现或�
   - Manager/Service 负责有状态、长生命周期、跨页面或 SDK 驱动的业务。
   - API、DAO、SDK Adapter 只处理具体协议和能力。
 - Repository 可以保持薄，ViewModel 可直接依赖 Repository；没有明确跨页面业务价值时不默认增加 UseCase。
+- 修改现有功能时优先留在原职责内：场景渲染可用该场景的私有方法，协议组装可留在原 Repository；已有同职责的扩展文件能承载的方法不另开文件。不要仅因几段代码相似、方便测试或本次迁移就新增公共 UI helper、Builder 或自定义 View。
+- 新增公共抽象须有当前任务中的实际复用或职责隔离需求，不能把“页面保持薄”理解为每个渲染方法都必须移到公共层。保留必要的分层，不为避免新增类而把业务塞回 UI。
 - 第三方 SDK 不直接渗透 UI 或 ViewModel。先定义项目语义接口或 Facade，再由 Adapter 包装 SDK。
 - 复杂业务优先建模为状态机、事件流和明确操作入口，不使用散落布尔值拼接隐式状态。
 - 对外只暴露完成业务所需的最小能力；可变状态、SDK 实例、缓存容器和协程 Job 保持私有。
@@ -164,7 +166,7 @@ val uiEvent = _uiEvent.asSharedFlow()
 
 - 普通异步列表使用 `ListAdapter`；分页列表使用 Paging 的 `PagingDataAdapter` 和 `PagingSource`。
 - Adapter 保持薄，只负责 inflate、bind、ViewType、点击和必要的 payload 局部刷新。
-- 常规字体、颜色、尺寸和背景优先放在 XML 或控件内部，不在 Adapter 中重复设置；渐变等确需运行时绘制的样式才放代码。
+- 静态字体、颜色、尺寸和背景优先放在 XML 或控件内部，不在 Adapter 中重复设置；渐变及确实随业务状态变化的少量样式属性可在绑定时设置，并完整恢复各状态。不要为几项状态差异复制多个同用途控件或增加多套 TextAppearance。
 - `areItemsTheSame` 使用稳定业务 ID，`areContentsTheSame` 比较完整可渲染数据。
 - 点击时读取 `bindingAdapterPosition`，检查 `NO_POSITION`，再从当前列表获取 item，避免异步更新后的旧引用。
 - 只有局部刷新收益明确时才实现 payload；payload bind 只更新受影响控件。
@@ -182,9 +184,13 @@ val uiEvent = _uiEvent.asSharedFlow()
 - 覆盖在素材上的文字应四边约束到素材容器；0dp 宽高只在四个方向均有明确约束时使用。固定高度、最小高度和内容自适应要按设计语义区分，不能互相替代。
 - 复杂重叠区域为关键 View 设置可读 ID，并让后续约束引用这些 ID。只有不存在稳定相对关系时才使用相对父容器的绝对偏移；使用时应结合双向约束和 bias，避免只写 start/top margin。
 - 文本设置合理的 `maxLines`、`ellipsize` 和 constrained width，避免长文案破坏布局。
+- 普通无背景文案的高度优先 `wrap_content`，不能直接把设计稿的文字框高度写成固定 dp。设计明确固定高度的按钮、圆角胶囊标签可固定高度并垂直居中，不叠加会挤压文字的 `paddingVertical` 或 `paddingTop/Bottom`；同时检查字号和字体缩放是否造成裁切。
 - 内容型文字标签或带 shape 背景的 TextView，宽度优先 `wrap_content`，用 `paddingHorizontal` 或 start/end padding 留白，不按设计稿中的单次文案测量值写死宽度；父容器也须允许内容变宽。确属填满可用区域的文本仍使用有边界约束的 `0dp`。
+- 没有明确设计、交互尺寸要求或既有行为依据时，不擅自新增 `minHeight`；固定高度、最小高度和内边距不能互相代替。
 - 可选控件的显隐优先通过相邻约束、chain、bias 和 `goneMargin` 表达；不能用运行时重写 LayoutParams、负 margin 或 translation 补救静态布局。每次绑定明确更新各可见性分支，避免复用或状态切换后残留旧状态。
 - 用户可见文本、颜色、字体、drawable 和复用尺寸使用资源；不在 Kotlin/XML 中散落硬编码。
+- 共享 style 只保留全部使用场景真正共有的属性，高度、间距、背景等差异留在对应场景。修改前核对所有引用，不把某个页面的默认值放进共享 style 再要求其他页面反向覆盖。
+- 优先扩充项目现有的 colors、strings 和资源命名体系；不要为单次样式改动另建一组零散资源文件，也不为单个控件的少量静态属性强行抽取 style。
 - `tools:` 只用于预览，不改变运行时行为。
 - 运行时 shape 复用统一扩展；XML 初始背景与运行时背景保持视觉一致。
 - 新增图片、drawable 或公共 UI helper 前，先查现有 shape 扩展、描边文字、圆角图片及 selector 的能力；能通过现有 setter、颜色或组合实现时直接复用，不为单处视觉细节轻易扩展公共 API。
@@ -198,6 +204,7 @@ val uiEvent = _uiEvent.asSharedFlow()
 - Flow 名称表达内容而不是实现细节；当前状态用 `...State`，事件用 `...Event`，集合流用业务复数含义。
 - 布尔值使用 `is/has/can/should`；动作方法使用动词开头，如 `fetch`、`refresh`、`observe`、`release`、`verify`。
 - 多行参数保留尾随逗号；优先不可变值和早返回；只给复杂状态流转、协议约束或生命周期陷阱写注释。
+- 多个值有各自独立的判断条件时，分别用清晰的 `when` 或私有方法表达；不为减少行数强行返回 Pair、Triple 或仅用于解构的临时组合。确实构成一个领域状态时再建模。
 - 不把旧实现中的缩写、临时代码和注释块复制到新功能。先理解职责，再使用一致、可搜索的名称。
 
 ## 完成前检查
@@ -206,7 +213,7 @@ val uiEvent = _uiEvent.asSharedFlow()
 2. 状态、事件、错误、空态、取消和重试是否完整。
 3. scope、监听器、SDK、binding、Adapter 和 Job 是否有对称释放。
 4. 并发操作是否需要串行、幂等或去重。
-5. 新实现是否复用了现有资源、扩展、Factory、缓存和列表模式。
+5. 新实现是否复用了现有资源、扩展、Factory、缓存和列表模式；新增类、公共方法和资源文件是否确有本次任务所需的职责。
 6. 是否同时覆盖项目已有的 flavor/build variant。
 7. 运行最小范围的现有编译、测试或 lint；没有测试时至少编译受影响变体。
 
