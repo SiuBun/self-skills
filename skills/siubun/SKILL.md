@@ -72,6 +72,7 @@ val uiEvent = _uiEvent.asSharedFlow()
 
 - 状态使用不可变 `data class`，通过 `copy`、`update` 演进；不要让 UI 修改 ViewModel 内部集合或状态对象。
 - 加载、空数据、错误、重试和成功必须有可观察结果，不能静默失败或用成功形状的默认值掩盖错误。
+- 多阶段启动或加载要区分已经完成的前置步骤与失败后的重试入口。重试应恢复可观察的进度，不重复触发已成功且无需重跑的副作用；检查首次成功、失败后重试，以及连续点击重试的路径。
 - 多条业务流共同决定界面时，在 ViewModel 使用 `combine`、`flatMapLatest`、`stateIn` 等组合，不在 Fragment 内维护手工同步变量。
 - 只有真正的一次性动作才建事件；可从当前状态推导的内容不要重复发事件。
 - ViewModel 使用 `viewModelScope`，依赖通过现有 Factory 或 DI 方式显式传入；未知 ViewModel 类型明确抛错。
